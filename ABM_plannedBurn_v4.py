@@ -1,8 +1,6 @@
 """
 Cellular fire–vegetation model (simple + readable)
-Author: Melanie Roberts, Shannon Algar and Zachary den Boer with heavy input from 365 Copilot
-
-Zachary has worked through and removed a lot of redundant AI code
+Author: Melanie Roberts, Shannon Algar and Zachary den Boer with input from 365 Copilot
 
 Requirements:
 - One CSV file: 'age-probability-table' with columns:
@@ -10,12 +8,25 @@ Requirements:
   * age is reused for two curves:
       - survival_no_fire(age): plant (seedlings+trees) survival in NO-FIRE years
       - unburned(age=TSLB): cell probability NOT to burn in FIRE years
-  * No missing values assumed.
   * If age > max table age, use the last (oldest) value (flat extrapolation).
 
+  
 Outputs:
 - model_outputs/figures/*.png (curves + time series)
 - model_outputs/animations/spatial_states.gif (3-panel GIF)
+
+Planned input:
+    - variable to be sweeped
+    - list of variable values
+    - n times to repeat
+Planned ouput:
+    - Summarised data
+    - Raw data
+        - tree age array
+        - seedling age array
+        - seed count array
+        - burn patterns
+
 """
 
 
@@ -91,58 +102,6 @@ FIG_DIR = os.path.join(OUT_DIR, "figures")
 ANIM_DIR = os.path.join(OUT_DIR, "animations")
 os.makedirs(FIG_DIR, exist_ok=True)
 os.makedirs(ANIM_DIR, exist_ok=True)
-
-# ---------------------------------------------------------
-# LOAD THE ONE CSV & BUILD CURVES (simple, direct)
-# ---------------------------------------------------------
-PARAM_CSV = "./age-probability-table.csv"   # single CSV file with age, unburned, survival_no_fire
-if not os.path.exists(PARAM_CSV):
-    raise FileNotFoundError(
-        f"Could not find '{PARAM_CSV}'. Ensure it exists and has columns: "
-        "age, unburned, survival_no_fire (others ignored)."
-    )
-
-df = pd.read_csv(PARAM_CSV)
-
-# pick columns we care about
-age_vals = np.array(df["age"])
-unburned_vals = np.array(df["unburned"])
-survival_vals = np.array(df["survival_no_fire"])
-
-# ensure sorted by age (keeps behavior predictable)
-order = np.argsort(age_vals)
-age_sorted = age_vals[order]
-unburned_sorted = unburned_vals[order]
-survival_sorted = survival_vals[order]
-
-# survival in NO-FIRE years: P(survive) for seedlings+trees
-ages_indiv = np.arange(MAX_INDIV_AGE + 1)
-survival_curve = np.interp(
-    ages_indiv,
-    age_sorted,
-    survival_sorted,
-    left=survival_sorted[0],
-    right=survival_sorted[-1],   # flat extrapolation beyond max age
-)
-survival_curve = np.clip(survival_curve, 0.0, 1.0)
-
-# FIRE-year burn probability given TSLB
-tslb_vals = np.arange(MAX_TSLB + 1)
-unburned_curve = np.interp(
-    tslb_vals,
-    age_sorted,
-    unburned_sorted,
-    left=unburned_sorted[0],
-    right=unburned_sorted[-1],   # flat extrapolation beyond max age
-)
-unburned_curve = np.clip(unburned_curve, 0.0, 1.0)
-burn_prob_curve = 1.0 - unburned_curve  # P(burn) in a fire year
-
-# ---------------------------------------------------------
-# SIMPLE FECUNDITY (since not provided): logistic rise, mild senescence
-# ---------------------------------------------------------
-fecundity_curve = 10.0 / (1.0 + np.exp(-(ages_indiv - 10.0) / 3.0))
-fecundity_curve *= np.exp(-np.maximum(0, ages_indiv - 40.0) / 60.0)  # optional mild senescence
 
 # ---------------------------------------------------------
 # PLOTS OF LOGIC CURVES
@@ -243,7 +202,9 @@ def insert_seedlings_with_maturation(seed_age_arr, seed_mat_arr, count_matrix,
             mature_age = np.maximum(1, np.round(
                 rng.normal(mean_age, sd_age, size=c)
             )).astype(int)
+            print(mature_age)
             seed_mat_arr[i, j, free[:c]] = mature_age #TODO ISSUE: The way this is currently implemented I'm 99% sure every time a batch of seeds are added, they all get the same maturation age
+
 
 def size_from_age(age):
     """Calculates size of plant given its age"""
@@ -460,7 +421,6 @@ for year in range(1, YEARS + 1):
          # each NEW seedling starts at age 0, so it has a fixed initial size
         s0 = size_from_age(0)[0] #This is Shannon's code. In discussion Thursday afternoon without her, it was decided this should be 0. Personally, I like this better. TODO review this
         #Evaluates currently to 0.0831727. If changed, will have to fix div by 0 below
-        print("s0",s0)
         # limit by remaining size budget
         max_add_by_size = np.floor(free_size / s0).astype(int)
         # print("max",max_add_by_size)
