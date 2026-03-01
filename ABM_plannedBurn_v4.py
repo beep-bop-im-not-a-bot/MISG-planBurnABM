@@ -56,9 +56,9 @@ rng = np.random.default_rng(6)  # rng generator. can be called with seed, or bla
 # ---------------------------------------------------------
 
 
-H, W = 30, 30   # grid size (1m x 1m cells)
-YEARS = 25      # number of years to simulate
-FIRE_INTERVAL = 5  # only every Nth year considers burning
+H, W = 10, 10   # grid size (1m x 1m cells)
+YEARS = 125      # number of years to simulate
+FIRE_INTERVAL = 8  # only every Nth year considers burning
 
 fire_schedule = np.arange(FIRE_INTERVAL, YEARS+1, FIRE_INTERVAL) #List of years where a fire will happen. Makes it easier to reconfigure
 
@@ -68,7 +68,7 @@ SIZE_R   = 1.2     # logistic growth rate (tune)
 AGE_MAT = 4.0      # maturation age of tree to seed producing
 SIZE_MID = AGE_MAT/2     #  midpoint of logistic
 
-CELL_MAX_PLANTS = 20
+CELL_MAX_PLANTS = 10
 K = 1  # Total size capacity per cell
 
 INIT_TREES_TOTAL = 300  # initial total trees placed randomly
@@ -202,9 +202,7 @@ def insert_seedlings_with_maturation(seed_age_arr, seed_mat_arr, count_matrix,
             mature_age = np.maximum(1, np.round(
                 rng.normal(mean_age, sd_age, size=c)
             )).astype(int)
-            print(mature_age)
-            seed_mat_arr[i, j, free[:c]] = mature_age #TODO ISSUE: The way this is currently implemented I'm 99% sure every time a batch of seeds are added, they all get the same maturation age
-
+            seed_mat_arr[i, j, free[:c]] = mature_age
 
 def size_from_age(age):
     """Calculates size of plant given its age"""
@@ -351,6 +349,8 @@ for year in range(1, YEARS + 1):
             new_vals = np.where(survive, ages + 1, -1)  # If tree survived, ages by 1, else dies: set to -1
             arr[alive] = new_vals
 
+            
+
 
 
     # Seedlings maturing into trees aka recruitment
@@ -367,6 +367,21 @@ for year in range(1, YEARS + 1):
             seedling_age[i, j, idx[:take]] = -1
             seedling_mat[i, j, idx[:take]] = -1
 
+            # Cull youngest seedling if insufficient space
+            occ_size = cell_occupied_size(tree_age, seedling_age)    
+            k = 0
+            while occ_size[i,j] > K:
+                print("trying to cull!",k, "Occ_size", round(occ_size[i,j],2))
+                k += 1
+                if k > CELL_MAX_PLANTS:
+                    print("Failed to cull!")
+                    print(seedling_age[i,j])
+                    print("------------------------")
+                    # If failed, no seedlings, would need to cull trees. better solution probably to stunt growth
+                    break
+                seedling_age[i, j, CELL_MAX_PLANTS-k] = -1
+                occ_size = cell_occupied_size(tree_age, seedling_age)   
+
     # FIRE EFFECTS
     if fire_year and burns.any():
         # Kill all seedlings and trees in burnt cells
@@ -374,8 +389,7 @@ for year in range(1, YEARS + 1):
         seedling_age[burns] = -1
         seedling_mat[burns] = -1
 
-        # Disperse ALL seeds from burnt cells into seedlings according to kernel (wrap-around)
-        # AFAIK We decided no wrap around was better. TODO fix this
+
         new_seedlings_counts = np.zeros_like(seeds)
         
 
@@ -423,7 +437,6 @@ for year in range(1, YEARS + 1):
         #Evaluates currently to 0.0831727. If changed, will have to fix div by 0 below
         # limit by remaining size budget
         max_add_by_size = np.floor(free_size / s0).astype(int)
-        # print("max",max_add_by_size)
 
         new_seedlings_counts = np.minimum(new_seedlings_counts, max_add_by_size)
 
