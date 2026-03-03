@@ -53,3 +53,45 @@ def clump_metric(mask:np.ndarray)->float:
         count += overlay.sum()
 
     return count/max
+
+def last_int_seedling_pop_avg(fire_schedule, seedling_history):
+    """Run at end of simulation to get average seedling population between last two burns"""
+    span = fire_schedule[-2:]
+
+    n_seedlings = (np.asarray(seedling_history)[span[0]:span[1]]>=0).sum(axis=(1,2,3))
+    return np.mean(n_seedlings)
+
+def last_int_tree_pop_avg(fire_schedule, tree_history):
+    """Run at end of simulation to get average tree population between last two burns"""
+    span = fire_schedule[-2:]
+    n_trees = (np.asarray(tree_history)[span[0]:span[1]]>=0).sum(axis=(1,2,3))
+
+    return np.mean(n_trees)
+
+def last_int_plant_pop_avg(fire_schedule, seedling_history, tree_history):
+    """Run at end of simulation to get average plant population between last two burns"""
+
+
+    return last_int_seedling_pop_avg(fire_schedule, seedling_history) + last_int_tree_pop_avg(fire_schedule,tree_history)
+
+
+
+def global_seedling_pop_avg(fire_schedule, seedling_history):
+    """Run at end of simulation to get average seedling population over simulation"""
+
+
+    n_seedlings = (np.asarray(seedling_history)>=0).sum(axis=(1,2,3))
+    return np.mean(n_seedlings)
+
+def global_tree_pop_avg(fire_schedule, tree_history):
+    """Run at end of simulation to get average tree population over simulation"""
+
+    n_trees = (np.asarray(tree_history)>=0).sum(axis=(1,2,3))
+
+    return np.mean(n_trees)
+
+def global_plant_pop_avg(fire_schedule, seedling_history, tree_history):
+    """Run at end of simulation to get average plant population over simulation"""
+
+
+    return global_seedling_pop_avg(fire_schedule, seedling_history) + global_tree_pop_avg(fire_schedule,tree_history)

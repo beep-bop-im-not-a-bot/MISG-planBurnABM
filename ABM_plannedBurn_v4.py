@@ -15,18 +15,6 @@ Outputs:
 - model_outputs/figures/*.png (curves + time series)
 - model_outputs/animations/spatial_states.gif (3-panel GIF)
 
-Planned input:
-    - variable to be sweeped
-    - list of variable values
-    - n times to repeat
-Planned ouput:
-    - Summarised data
-    - Raw data
-        - tree age array
-        - seedling age array
-        - seed count array
-        - burn patterns
-
 """
 
 
@@ -47,18 +35,18 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib import animation
 from logic_curves import survival_curve, burn_prob_curve, fecundity_curve
-from metrics import clump_metric, edge_metric
+from metrics import *
 
-rng = np.random.default_rng(6)  # rng generator. can be called with seed, or blank to have random seed
+rng = np.random.default_rng()  # rng generator. can be called with seed, or blank to have random seed
 
 # ---------------------------------------------------------
 # SIMPLE PARAMETERS (edit as needed)
 # ---------------------------------------------------------
 
 
-H, W = 10, 10   # grid size (1m x 1m cells)
-YEARS = 125      # number of years to simulate
-FIRE_INTERVAL = 8  # only every Nth year considers burning
+H, W = 60, 60   # grid size (1m x 1m cells)
+YEARS = 75      # number of years to simulate
+FIRE_INTERVAL = 6  # only every Nth year considers burning
 
 fire_schedule = np.arange(FIRE_INTERVAL, YEARS+1, FIRE_INTERVAL) #List of years where a fire will happen. Makes it easier to reconfigure
 
@@ -68,11 +56,11 @@ SIZE_R   = 1.2     # logistic growth rate (tune)
 AGE_MAT = 4.0      # maturation age of tree to seed producing
 SIZE_MID = AGE_MAT/2     #  midpoint of logistic
 
-CELL_MAX_PLANTS = 10
-K = 1  # Total size capacity per cell
+CELL_MAX_PLANTS = 2
+K = 3  # Total size capacity per cell
 
-INIT_TREES_TOTAL = 300  # initial total trees placed randomly
-INIT_SEEDLINGS_TOTAL = 500  # initial total seedlings placed randomly
+INIT_TREES_TOTAL = 10  # initial total trees placed randomly
+INIT_SEEDLINGS_TOTAL = 50  # initial total seedlings placed randomly
 
 # seedling maturation (personal, per individual; integer >= 1)
 SEEDLING_MAT_MEAN = 5.0
@@ -300,7 +288,7 @@ def make_initial_state_plots():
     fig.tight_layout()
     plt.savefig(os.path.join(FIG_DIR, "initial_state_3panel.png"), dpi=150)
     plt.close(fig)
-make_initial_state_plots()
+# make_initial_state_plots()
 
 # ---------------------------------------------------------
 # METRICS + FRAMES
@@ -313,10 +301,13 @@ avg_tslb_series, p5_tslb_series, p95_tslb_series = [], [], []
 frames_trees, frames_seedlings, frames_seeds = [], [], []
 
 burn_history = []
+seed_history = []
+seedling_history = []
+tree_history = []
+
 clump_metrics = []
 
 
-    
 
 # ---------------------------------------------------------
 # SIMULATION
@@ -327,6 +318,11 @@ age_mean_count = np.zeros((H, W), dtype=int)  # number of years with at least 1 
 seeds_mean_series, seeds_p5_series, seeds_p95_series = [], [], []  # seed stock statistics series
 
 for year in range(1, YEARS + 1):
+    #Save history
+    seed_history.append(seed_counts.copy())
+    seedling_history.append(seedling_age.copy())
+    tree_history.append(tree_age)
+
     fire_year = year in fire_schedule #True if year is in fire schedule else False
     if year % 10 == 0:
         print(f"Simulating year {year}")
@@ -371,12 +367,12 @@ for year in range(1, YEARS + 1):
             occ_size = cell_occupied_size(tree_age, seedling_age)    
             k = 0
             while occ_size[i,j] > K:
-                print("trying to cull!",k, "Occ_size", round(occ_size[i,j],2))
+                # print("trying to cull!",k, "Occ_size", round(occ_size[i,j],2))
                 k += 1
                 if k > CELL_MAX_PLANTS:
-                    print("Failed to cull!")
-                    print(seedling_age[i,j])
-                    print("------------------------")
+                    # print("Failed to cull!")
+                    # print(seedling_age[i,j])
+                    # print("------------------------")
                     # If failed, no seedlings, would need to cull trees. better solution probably to stunt growth
                     break
                 seedling_age[i, j, CELL_MAX_PLANTS-k] = -1
@@ -389,10 +385,7 @@ for year in range(1, YEARS + 1):
         seedling_age[burns] = -1
         seedling_mat[burns] = -1
 
-
-        new_seedlings_counts = np.zeros_like(seeds)
-        
-
+        new_seedlings_counts = np.zeros_like(seeds)        
 
         for (i, j) in zip(*np.where(burns)):
             s = int(seeds[i, j])
@@ -538,6 +531,8 @@ for year in range(1, YEARS + 1):
     clump_metrics.append(clump_metric(tree_counts))
 
 
+
+# print(np.asarray(tree_history).sum(axis=-1))
 # ---------------------------------------------------------
 # TIME SERIES PLOTS
 # ---------------------------------------------------------
@@ -749,5 +744,6 @@ def make_animation():
 
 # make_animation()
 print("Figures:", FIG_DIR)
+print(last_int_plant_pop_avg(fire_schedule,seedling_history,tree_history))
 
 print("Done!")
