@@ -95,21 +95,6 @@ def run_sim(
     # interpolation ranges
     MAX_INDIV_AGE = 100  # build survival curve up to this age (flat beyond CSV max)
     MAX_TSLB = 50  # build burn curve up to this TSLB (flat beyond CSV max)
-
-
-    # ---------------------------------------------------------
-    # BUILD DISPERSAL KERNEL (33% retained, exponential elsewhere)
-    # ---------------------------------------------------------
-    xs = np.arange(-KERNEL_RADIUS, KERNEL_RADIUS + 1)
-    X, Y = np.meshgrid(xs, xs)
-    D = np.sqrt(X ** 2 + Y ** 2)
-
-    kernel = np.exp(-D / KERNEL_DECAY)
-    kernel[KERNEL_RADIUS, KERNEL_RADIUS] = 0.0
-    kernel = kernel / kernel.sum() * (1.0 - CENTER_STAY)
-    kernel[KERNEL_RADIUS, KERNEL_RADIUS] = CENTER_STAY
-
-
     # ---------------------------------------------------------
     # HELPERS (simple)
     # ---------------------------------------------------------
@@ -179,6 +164,8 @@ def run_sim(
             occ += seedling_sizes.sum(axis=2)
 
         return occ
+
+
     # ---------------------------------------------------------
     # STATE ARRAYS
     # ---------------------------------------------------------
@@ -329,7 +316,7 @@ def run_sim(
                 kr = right-j+KERNEL_RADIUS
                 ku = up-i+KERNEL_RADIUS
                 kd = down-i+KERNEL_RADIUS
-                new_seedlings_counts[left:right, up:down] += draw[kl:kr, ku:kd]
+                new_seedlings_counts[up:down, left:right] += draw[ku:kd,kl:kr]
 
                 # idx = 0
                 # for dy in range(-KERNEL_RADIUS, KERNEL_RADIUS + 1):
@@ -413,6 +400,13 @@ def run_sim(
     for year in range(1, YEARS + 1):
         do_year_step(year)
 
-    print(last_int_plant_pop_avg(fire_schedule,seedling_history,tree_history))
 
     print("Done!")
+    return [
+        last_int_seedling_pop_avg(fire_schedule, seedling_history),
+        last_int_tree_pop_avg(fire_schedule, tree_history),
+        last_int_plant_pop_avg(fire_schedule, seedling_history, tree_history),
+        global_seedling_pop_avg(seedling_history),
+        global_tree_pop_avg(tree_history),
+        global_plant_pop_avg(seedling_history, tree_history)
+    ]
